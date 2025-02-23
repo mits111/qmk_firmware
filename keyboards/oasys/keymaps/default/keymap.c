@@ -1,6 +1,8 @@
 
+#include <stddef.h>
+#include <cstdint>
 #include QMK_KEYBOARD_H
-#include <keyboard.h>
+//#include <keyboard.h>
 #include "keymap.h"
 
 
@@ -24,6 +26,7 @@ extern uint8_t is_master;
 
 enum layer_number {
   _QWERTY = 0,
+  _QWERTY2,
   _OACO,
   _OASYS,
   _NICOLA,
@@ -46,12 +49,22 @@ enum custom_keycodes {
 #define KC_RTHUMB RTHUMB
 #define KC_LTHUMB LTHUM
 
+static bool IME_STATUS = false;
+
+
 //同時打鍵判定用
 static uint8_t fig;//文字キー
 static uint8_t fig_time;
 static uint8_t thumb;
 static uint8_t thumb_time;
 
+static const uint8_t QWERTY_THUMB = 1;//親指キーとしてありえない値
+
+//#define UINT8_MAX 255
+#define S_VOICED_KEY_SIZE sizeof(s_voiced_key)
+#define OASYS_KEY_SIZE sizeof(oasys_key)
+static const size_t NUM_KEY_SIZE = 10;
+static const size_t ALPHA_KEY_SIZE = OASYS_KEY_SIZE - NUM_KEY_SIZE;
 
 /*typedef enum { //状態
 	on_init = 0,
@@ -98,13 +111,15 @@ static uint8_t fst_key[SEC_MAX] = {KC_G,'KC_K','KC_U','KC_H','KC_A','KC_C','KC_Q
 								     //{{"ち",  "り",  "に",  "て",  "う",   "き",  "ひ","し" } "ふ"は除外
 
 
-	static uint8_t sec_key[SEC_MAX] =  {'KC_QUOTE', 'KC_SLASH',  'KC_P', 'KC_LBRC','KC_O'};
+static uint8_t sec_key[SEC_MAX] =  {'KC_QUOTE', 'KC_SLASH',  'KC_P', 'KC_LBRC','KC_O'};
 										//{'a', 'i', 'u', 'e', 'o'};
-	const uint32_t FT_DELAY = 250;
-	const uint32_t INTERVAL_DELAY = 80;
+const uint32_t FT_DELAY = 250;
+const uint32_t INTERVAL_DELAY = 80;
 static const uint32_t NICOLA_TIME = 80;
 
 void send_key(uint8_t fig,uint8_t thum);
+void send_qwerty_key(uint8_t fig,uint8_t thum);
+void send_nicola_key(uint8_t fig,uint8_t thum);
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
@@ -121,6 +136,20 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
                KC_LALT, KC_LGUI,  KC_SPC,  KC_SPC,               KC_SPC,  KC_SPC,          KC_RGUI, KC_RALT
           //`---------------------------------------------|   |--------------------------------------------'
   ),
+  [_QWERTY2] = LAYOUT(
+  //,-----------------------------------------------------|   |--------------------------------------------------------------------------------.
+       KC_ESC,    KC_1,    KC_2,    KC_3,    KC_4,    KC_5,        KC_6,    KC_7,    KC_8,    KC_9,    KC_0, KC_MINS,  KC_EQL, KC_BSLS,  KC_GRV,
+  //|--------+--------+--------+--------+--------+--------|   |--------+--------+--------+--------+--------+--------+--------+--------+--------|
+       KC_TAB,    KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,        KC_Y,    KC_U,    KC_I,    KC_O,    KC_P, KC_LBRC, KC_RBRC,KC_BSPC,
+  //|--------+--------+--------+--------+--------+--------|   |--------+--------+--------+--------+--------+--------+--------+--------|
+     KC_LCTRL,    KC_A,    KC_S,    KC_D,    KC_F,    KC_G,        KC_H,    KC_J,    KC_K,    KC_L, KC_SCLN, KC_QUOT,  KC_ENT,
+  //|--------+--------+--------+--------+--------+--------|   |--------+--------+--------+--------+--------+--------+--------|
+      KC_LSFT,    KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,        KC_N,    KC_M, KC_COMM,  KC_DOT, KC_SLSH, KC_RSFT, MO(_FN),
+  //|--------+--------+--------+--------+--------+--------|   |--------+--------+--------+--------+--------+--------+--------|
+               KC_LALT, KC_LGUI,  KC_SPC,  KC_SPC,               KC_SPC,  KC_SPC,          KC_RGUI, KC_RALT
+          //`---------------------------------------------|   |--------------------------------------------'
+  ),
+
  [_OACO] = LAYOUT(
   //,-----------------------------------------------------|   |--------------------------------------------------------------------------------.
        KC_ESC,    KC_1,    KC_2,    KC_3,    KC_4,    KC_5,        KC_6,    KC_7,    KC_8,    KC_9,    KC_0, KC_MINS,  KC_EQL, KC_BSLS,  KC_GRAVE,
@@ -191,6 +220,12 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   ),
 };
 
+bool is_ime_status(){
+    return IME_STATUS;
+}
+void set_ime_status(bool im){
+    IME_STATUS = im;
+}
 
 
 void set_fig(uint8_t key,uint32_t time) {
@@ -224,9 +259,24 @@ uint32_t set_timer(uint16_t keycode){
 	return pressed_time;
 }
 
+uint8_t convert_s_voiced_table(uint16_t keycode){
+    uint8_t code = (uint8_t)(keycode & 0xff);
+    for (uint8_t i = 0; i <S_VOICED_KEY_SIZE; i++){
+        if(s_voiced_key[i] == code) return i;
+    }
+    return UINT8_MAX;
+ }
+
+ uint8_t convert_table(uint8_t code,size_t array_size){
+    for(uint8_t i = 0; i < array_size; i++){
+        if(oasys_key[i] == code) return i;
+    }
+    return UINT8_MAX;
+ }
 
 
-void process_OASYS(SYS_EVENT event,uint8_t key,uint32_t event_time){
+
+bool process_OASYS(SYS_EVENT event,uint8_t key,uint32_t event_time){
 	/*  状態遷移表を忠実になぞる*/
 	switch(state) {
 	case on_init:
@@ -241,6 +291,9 @@ void process_OASYS(SYS_EVENT event,uint8_t key,uint32_t event_time){
 			state = on_fig;
 			break;
 		case Thumb_Key_Down:
+            /*if(!is_ime_status() || layer_state_is(_QWERTY)){//QWERTY
+            send_key(fig,QWERTY_THUMB);
+            }*/
 			set_thumb(key,event_time);
 			state = on_thumb;
 			break;
@@ -359,6 +412,7 @@ void process_OASYS(SYS_EVENT event,uint8_t key,uint32_t event_time){
 		}
         default:
             break;
+        return false;
     }
 
 
@@ -375,7 +429,7 @@ bool is_oaco_key(uint16_t key){
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
-  if (!oaco_on) {
+  if (layer_state_is(_QWERTY)) {// if (!oaco_on) {
     return true;
   }
   //if (!is_oaco_key(keycode) || get_mods() != 0) {
@@ -386,8 +440,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   	}
 
   switch (keycode) {
-  	uint8_t code = (uint8_t)(keycode & 0xff);//��ʃo�C�g��0�ł���ۏ؂͂Ȃ��悤�Ȃ̂�
-
+  	uint8_t code = (uint8_t)(keycode & 0xff);//現状意味のないっコードだが上位バイトが0であると保証されているわけではないようなので
+    uint8_t upper = (keycode >> S_BYTE) & 0xff ;
 
     case KC_A ... KC_0:
   	if (record->event.pressed) {
@@ -430,6 +484,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   case RTHUMB://�e�w�L�[
   case LTHUMB:
   case STHUMB:
+    if (!is_ime_status() || layer_state_is(_QWERTY2)){
+        //ime/offもしくはqwerty
+        send_key(fig,thumb);
+        break;
+    }
   	if (record->event.pressed) {
  		process_OASYS(Thumb_Key_Down,code,set_timer(keycode));
   	}
@@ -437,6 +496,15 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
   		process_OASYS(Key_up,code,0);
   	  }
   	return false;
+  case IMEON:
+  case IMEOFF:
+  	if (record->event.pressed) {
+ 		process_OASYS(Thumb_Key_Down,code,set_timer(keycode));
+  	}
+  	else{
+  		process_OASYS(Key_up,code,0);
+  	  }
+      return false;
 
   default:
   	return true;
@@ -447,34 +515,53 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
 
 void send_key(uint8_t fig,uint8_t thum){
-	if(layer_state_is(NICOLA)) {
-		send_nicola_key(fig,thum);
+    if (!is_ime_status() || layer_state_is(_QWERTY2)){ {//ローマ字入力でも有効
+		send_qwerty_key(fig,thum);
+        return;
 	}
-	else if (layer_state_is(OACO)) {
+	if(layer_state_is(_NICOLA)) {
+		send_nicola_key(fig,thum);
+        return;
+	}
+	else if (layer_state_is(_OACO)) {
 		send_oaco_key(fig,thum);
+        return;
 	}
 }
 
+void send_qwerty_key(uint8_t fig,uint8_t thum){
+    uint8_t index = convert_table(fig,OASYS_KEY_SIZE);
+    //if(index == UINT8_MAX)return;
+	if ((fig == 0) && thumb) {
+		if(thumb == IMEON)  {
+           tap_code(KC_HENK);
+           tap_code(KC_KC_LANG1);
+        }
+		else if(thumb == IMEOFF) {
+           tap_code(KC_MHEN);
+           tap_code(KC_KC_LANG2);
+        }
+	}
+    else if (fig && (thumb == 0)){
+        // uint8_t upper =
+        uint16_t tap_key = (upper << S_BYTE) | fig ;
+        tap_code(tap_key);
+
+}
+
 void send_nicola_key(uint8_t fig,uint8_t thum){
-	uint8_t* addr = 0;
-	uint8_t index = fig - LADDER;
-	if(fig == KC_LBRC || fig == KC_RBRC){
-		index -= FST_PAD;
-	}
-	else  {
-		index -= SEC_PAD;
-	}
-
-
-	if ((fig == 0) && thumb && layer_state_is(NICOLA) {
+    uint8_t index = convert_table(fig,OASYS_KEY_SIZE);
+    if(index == UINT8_MAX)return;
+	if ((fig == 0) && thumb && layer_state_is(NICOLA)) {
 		if(thumb == RTHUMB)          tap_code(KC_SPACE);
-		else if(thumb == LTHUMB)     tap_code(KC_MHEN);
+		else if(thumb == LTHUMB)     tap_code(LCTL(U));// Left_Ctrl+U
 	}
 	else if (fig && (thumb == 0)){
 		addr = (uint8_t*)pgm_read_word(nicola_single[index]);
 		if(addr) {
 			send_string(addr);
 		}
+    }
 	else if (fig && thumb){
 		if(thumb == RTHUMB) {
 			addr = (uint8_t*)pgm_read_word(Right_shift[index]);
@@ -487,35 +574,51 @@ void send_nicola_key(uint8_t fig,uint8_t thum){
 			if(addr) {
 				send_string(addr);
 			}
+        }
 		else if (thumb == IMEON || thumb == IMEOFF){
             uint8_t i = convert_s_voiced();
 			addr = (uint8_t*)pgm_read_word(sem_voiced[i]);
 			if(addr) {
 				send_string(addr);
 			}
+			else{
+                if(i == UINT8_MAX){
+                    register_code(KC_LGUI)
+                    //[index]
+
+                }
+
+			}
+        }
+    }
 		//share
 }
-static const s_voiced_key[] = {0x0b, 0x1b, 0x19, 0x05, 0x37};
 
-#define S_VOICED_KEY sizeof(s_voiced_key)
 
- convert_s_voiced(uint16_t keycode){
+
+
+/*
+ uint8_t convert_s_voiced_table(uint16_t keycode){
     uint8_t code = (uint8_t)(keycode & 0xff);
     for (uint8_t i = 0; i <S_VOICED_KEY; i++){
-        if(s_voiced_key[i] = code) return i;
+        if(s_voiced_key[i] == code) return i;
     }
+    return 0;
  }
 
-void send_oaco_key(uint8_t fig,uint8_t thum){
-	uint8_t* addr = (uint8_t* )0;
-	uint8_t index = fig - LADDER;
+ uint8_t convert_table(uint8_t keycode,size_t array_size){
+    for(uint8_t i = 0; i < array_size; i++){
+        if(alpha_key[i] == code) return i;
+    }
+    return 0;
+ }
+ */
 
-	if(fig == KC_LBRC || fig == KC_RBRC){
-		index -= FST_PAD;
-	}
-	else  {
-		index -= SEC_PAD;
-	}
+
+void send_oaco_key(uint8_t fig,uint8_t thum,size_t array_size){
+    uint8_t index = convert_table(fig,ALPHA_KEY_SIZE);
+    if (!index)return;
+
 
 
 	//fig�̓��A����keycode
