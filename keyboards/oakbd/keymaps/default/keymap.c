@@ -122,25 +122,25 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 };
 
-static enum layer_number base_layer, hold_layer;
+enum layer_number base_layer, hold_layer;
 
-static user_config_t user_config;
-static bool mac_key;
-static bool shared_N_key;
+user_config_t user_config;
+bool mac_key;
+bool shared_N_key;
 
-static bool ime_status;
+bool ime_status;
 
 
 // 同時打鍵判定用 uint16_t version
-static uint16_t fig; // 文字キー
-static uint16_t fig_time;
-static uint16_t thumb;
-static uint16_t thumb_time;
+uint16_t fig; // 文字キー
+uint16_t fig_time;
+uint16_t thumb;
+uint16_t thumb_time;
 
-//static const uint16_t QWERTY_THUMB = 1; // 親指キーとしてありえない値
-static const uint32_t JUDG_TIME = 100;
-static uint32_t pressed_time; //for timer_read32()
-static uint16_t       tm_key;
+//const uint16_t QWERTY_THUMB = 1; // 親指キーとしてありえない値
+const uint32_t JUDG_TIME = 100;
+uint32_t pressed_time; //for timer_read32()
+uint16_t       tm_key;
 
 
 #define F_KEY_SIZE sizeof(fst_key)
@@ -149,47 +149,47 @@ static uint16_t       tm_key;
 // #define UINT8_MAX 255
 #define S_VOICED_KEY_SIZE sizeof(s_voiced_key)
 #define OASYS_KEY_SIZE sizeof(oasys_key)
-static const size_t NUM_KEY_SIZE   = 10;
-static const size_t ALPHA_KEY_SIZE = OASYS_KEY_SIZE - NUM_KEY_SIZE;
+const size_t NUM_KEY_SIZE   = 10;
+const size_t ALPHA_KEY_SIZE = OASYS_KEY_SIZE - NUM_KEY_SIZE;
 
-static STATE state = on_init;
-
-
-
-static KEY_FIELD key_field = init;
-
-
-static const int S_BYTE = 8;
+STATE state = on_init;
 
 
 
+KEY_FIELD key_field = init;
 
 
-static bool fig_first;
+const int S_BYTE = 8;
 
 
 
-static const uint8_t INIT        = 0;
-static const uint8_t OVER_RIDE   = 3;
-static const uint8_t STEP        = 5;
-
-static const uint8_t A_KEY = 1;
-
-static uint16_t pressed_char;
 
 
-static uint16_t      prev_key ; // fst_keyに対応する8個のkeycodeが入る
-static const uint8_t THUMB    = (uint8_t)256;
+bool fig_first;
 
 
-static uint8_t fst_key[] = {0x0A, 0x0E, 0x18, 0x0B, 0x04, 0x06, 0x14, 0x16};
+
+const uint8_t INIT        = 0;
+const uint8_t OVER_RIDE   = 3;
+const uint8_t STEP        = 5;
+
+const uint8_t A_KEY = 1;
+
+uint16_t pressed_char;
+
+
+uint16_t      prev_key ; // fst_keyに対応する8個のkeycodeが入る
+const uint8_t THUMB    = (uint8_t)256;
+
+
+uint8_t fst_key[] = {0x0A, 0x0E, 0x18, 0x0B, 0x04, 0x06, 0x14, 0x16};
                         //{KC_G,KC_K,KC_U,'KC_H','KC_A','KC_C','KC_Q','KC_S'};
 
-static uint8_t sec_key[] = {0x34,0x38,0x13,0x2F,0x12};
+uint8_t sec_key[] = {0x34,0x38,0x13,0x2F,0x12};
                     //{KC_QUOTE, KC_SLASH, KC_P, KC_LBRC, KC_O};
 
 
-static bool override;
+bool override;
 
 
 /**  for key repeat
@@ -197,58 +197,58 @@ static const uint32_t        FT_DELAY       = 250;
 static const uint32_t        INTERVAL_DELAY = 80;
 */
 
-static const uint32_t        NICOLA_TIME    = 80;
+const uint32_t        NICOLA_TIME    = 80;
 
-static void send_key(uint16_t fig, uint16_t thum);
-static void send_qwerty_key(uint16_t fig, uint16_t thum);
-static void send_nicola_key(uint16_t fig, uint16_t thum);
-static void send_oaco_key(uint16_t fig, uint16_t thum);
+void send_key(uint16_t fig, uint16_t thum);
+void send_qwerty_key(uint16_t fig, uint16_t thum);
+void send_nicola_key(uint16_t fig, uint16_t thum);
+void send_oaco_key(uint16_t fig, uint16_t thum);
 
-static STATE get_state(void) {
+STATE get_state(void) {
     return state;
 }
 
 
-static void set_key_field(KEY_FIELD field) { // uint16_t key
+void set_key_field(KEY_FIELD field) { // uint16_t key
     //pressed_char = key;
     key_field = field;
 }
 
-static KEY_FIELD is_key_field(void) {
+KEY_FIELD is_key_field(void) {
     return key_field;
 }
 
-static void set_ime_status(bool im) {
+void set_ime_status(bool im) {
     ime_status = im;
 }
 
-static bool is_ime_on(void) {
+bool is_ime_on(void) {
     return ime_status;
 }
 
 
-static void set_done_ovride(bool over){
+void set_done_ovride(bool over){
     override = over;
 }
 
-static bool is_done_ovride(void){
+bool is_done_ovride(void){
     return override;
 }
 
 
 
 //同時打鍵判定用
-static void set_fig(uint16_t key, uint32_t time) {
+void set_fig(uint16_t key, uint32_t time) {
     fig      = key;
     fig_time = time;
 }
 
-static void set_thumb(uint16_t key, uint32_t time) {
+void set_thumb(uint16_t key, uint32_t time) {
     thumb      = key;
     thumb_time = time;
 }
 
-static uint32_t set_timer(uint16_t keycode) {
+uint32_t set_timer(uint16_t keycode) {
     // record構造体のevent.timeはサイズが2バイト(uint16_t)なので使わない
     pressed_time = timer_read32();
     tm_key       = keycode; // goto  matrix_scan_user(void)
@@ -265,15 +265,15 @@ void set_init(void){
 }
 
 
-static void set_fig_first(bool on){
+void set_fig_first(bool on){
     fig_first = on;
 }
 
-static bool is_fig_first(void){
+bool is_fig_first(void){
     return fig_first;
 }
 
-static void clear(uint16_t key) {
+void clear(uint16_t key) {
     if (key == thumb) {
         thumb = 0;
     } else if (key == fig) {
@@ -282,14 +282,14 @@ static void clear(uint16_t key) {
 }
 
 
-static uint8_t convert_sv_table(uint16_t keycode) {
+uint8_t convert_sv_table(uint16_t keycode) {
     for (uint8_t i = 0; i < S_VOICED_KEY_SIZE; i++) {
         if (s_voiced_key[i] == (uint8_t)keycode) return i;
     }
     return UINT8_MAX;
 }
 
-static uint8_t convert_table(uint16_t keycode, size_t array_size) {
+uint8_t convert_table(uint16_t keycode, size_t array_size) {
     for (uint8_t i = 0; i < array_size; i++) {
         if (oasys_key[i] == (uint8_t)keycode) return i;
     }
@@ -297,7 +297,7 @@ static uint8_t convert_table(uint16_t keycode, size_t array_size) {
 }
 
 
-static void process_bs(void) {
+void process_bs(void) {
     uint8_t* addr = (uint8_t*)0;
 
     uint8_t p_key = (uint8_t)(prev_key & 0xff);
@@ -313,7 +313,7 @@ static void process_bs(void) {
     }
 }
 
-static void set_OVkey(uint8_t key, uint8_t thumb) {
+void set_OVkey(uint8_t key, uint8_t thumb) {
     uint8_t dest = 0;
     if (key == 0) {
         if (prev_key) {
@@ -342,7 +342,7 @@ static void set_OVkey(uint8_t key, uint8_t thumb) {
     if (prev_key) prev_key = 0;
 }
 
-static uint8_t* get_OVkey(uint8_t key, uint8_t shift_code) { // key�ɂ̓��A���ȃL�[�R�[�hfig��n��
+uint8_t* get_OVkey(uint8_t key, uint8_t shift_code) { // key�ɂ̓��A���ȃL�[�R�[�hfig��n��
     uint8_t dest = (prev_key >> S_BYTE) & 0xFF;
     for (uint8_t i = 0; i < S_KEY_SIZE; i++) {
         if (sec_key[i] == key) {
