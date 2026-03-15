@@ -22,6 +22,7 @@ enum custom_keycodes {
     LTHUMB,
     R2THUMB,
     L2THUMB,
+    R3THUMB,
     NUM,
     FUNC,
     QWERTY,
@@ -109,11 +110,11 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
   [_FUNC] = LAYOUT_split_3x6_3_ex2(
   //,--------------------------------------------------------------.  ,--------------------------------------------------------------.
-      _______, KC_F1,  KC_F2,    KC_F3,   KC_F4,   KC_F5,   _______,    _______,  KC_F6,   KC_F7,   KC_F8,   KC_F9,   KC_F10, _______,
+      _______, KC_F1,  KC_F2,    KC_F3,   KC_F4,   KC_F5,   _______,    _______,  KC_F6,   KC_F7,   KC_UP,   KC_F8, KC_F9,   KC_F10,
   //|--------+--------+--------+--------+--------+--------+--------|  |--------+--------+--------+--------+--------+--------+--------|
-      _______, KC_F11,  KC_F12,  _______, _______, _______, _______,   _______, KC_HOME, KC_LEFT, KC_UP, KC_RIGHT, KC_END, _______,
+      _______, KC_F11,  KC_F12,  _______, _______, _______, _______,   _______, KC_HOME, KC_LEFT, KC_DOWN, KC_RIGHT, KC_END, _______,
   //|--------+--------+--------+--------+--------+--------+--------'  `--------+--------+--------+--------+--------+--------+--------|
-      _______, _______, _______, _______, _______, _______,                      KC_DEL, _______, KC_DOWN, _______, _______, _______,
+      _______, _______, _______, _______, _______, _______,                      KC_DEL, _______, _______, _______, _______, _______,
   //|--------+--------+--------+--------+--------+--------+--------.  ,--------+--------+--------+--------+--------+--------+--------|
                                           _______, _______, _______,    _______, _______, _______
                                        //`--------------------------'  `--------------------------'
@@ -134,7 +135,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 };
 
-//enum layer_number base_layer, hold_layer;
+
 enum layer_number base_layer;
 
 user_config_t user_config;
@@ -151,11 +152,11 @@ static uint16_t fig_time;
 static uint16_t thumb;
 static uint16_t thumb_time;
 
-//const uint16_t QWERTY_THUMB = 1; // 親指キーとしてありえない値
+
 const uint32_t JUDG_TIME = 100;
 static uint32_t pressed_time; //for timer_read32()
 static uint16_t       tm_key;
-//uint8_t pressed_keys;
+
 
 
 #define F_KEY_SIZE sizeof(fst_key)
@@ -166,8 +167,6 @@ static uint16_t       tm_key;
 #define S_VOICED_KEY_SIZE sizeof(s_voiced_key)
 #define OASYS_KEY_SIZE sizeof(oasys_key)
 
-//const size_t NUM_KEY_SIZE   = 10;
-//const size_t ALPHA_KEY_SIZE = OASYS_KEY_SIZE - NUM_KEY_SIZE;
 
 static STATE state = on_init;
 
@@ -182,7 +181,7 @@ const uint16_t HOLD_TIME = 300;
 //static uint32_t _key_time = 0;
 //static uint32_t release_time = 0;
 
-
+//左親指キーで促音入力
 static bool fig_first;
 static uint8_t pause_key;
 
@@ -200,16 +199,20 @@ static bool paren_hold_mode = false;
 static bool convert_hold_mode = false;
 static bool extension_mod = false;  //modifierキー　が押された
 
+
+
 static bool prn_toggled = true;
 
-static KEY_FIELD key_field ,record_key_field;
+static KEY_FIELD key_field ,key_status, record_key_field;
 
-//自前 Tap Dance 状態管理変数
-static bool num_key_toggled = false;   // _NUM固定フラグ
-static bool num_hold_mode = false;     // 押しっぱなしモード
-static bool prev_ime_mode = false;       //以前のIMEの状態
-static uint8_t num_count = 0;      // タップ回数
-static uint16_t num_timer = 0;         // 時間計測用
+
+//自前 Mod-Tap 状態管理変数
+static uint32_t numkey_time = 0;
+static bool num_executed = false;   // _NUMレイヤーでキー入力
+//    // 押しっぱなしモード
+//static bool prev_ime_mode = false;       //以前のIMEの状態
+//static uint8_t num_count = 0;      // タップ回数
+//static uint16_t num_timer = 0;         // 時間計測用
 
 
 
@@ -401,7 +404,7 @@ uint8_t get_bs_data(void){
     return key;
 }
 
-void process_bs(void) {
+static bool process_bs(void) {
     uint8_t* addr = (uint8_t*)0;
     uint8_t key = get_bs_data();
     if(key){
@@ -411,6 +414,8 @@ void process_bs(void) {
         if (addr) {
             send_string((const char *)addr);
         }
+        set_bs_data(0);
+        return false;
     }
     else if(is_key_field() == prn_in){
         prn_toggled = true;
@@ -419,6 +424,7 @@ void process_bs(void) {
         prn_toggled = false;
     }
     set_key_field(init);
+    return true;
 }
    /** if(!prev_key) return true;
     uint8_t* addr = (uint8_t*)0;
@@ -668,6 +674,7 @@ void send_nicola_key(uint16_t fig, uint16_t thum) {
 
 
 void send_oaco_key(uint16_t fig, uint16_t thum) {
+
     uint8_t*    addr  = (uint8_t*)0;
     if (fig) {
         uint8_t index = convert_table(fig, OASYS_KEY_SIZE);
@@ -679,6 +686,7 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                     if (addr) {
                         send_string((const char *)addr);
                         prev_key = 0;
+                        set_key_field(Qwerty_in);
                         return;
                     }
                     else{
@@ -695,6 +703,7 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                 addr = (uint8_t*)pgm_read_ptr(&right_shift[index]);
                 if (addr) {
                     send_string((const char *)addr);
+                    set_key_field(Qwerty_in);
                 }
             }
             else if (thumb == LTHUMB) {
@@ -703,14 +712,16 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                     if (addr) {
                         send_string((const char *)addr);
                         SEND_STRING("ltu");
+                        set_key_field(Qwerty_in);
                     }
                     pause_key = 0;
-                    SEND_STRING("LTU");
+                    SEND_STRING("LTUdayo");
                     return;
                 }
                 addr = (uint8_t*)pgm_read_ptr(&left_shift[index]);
                 if (addr) {
                     send_string((const char *)addr);
+                    set_key_field(Qwerty_in);
                     if(fig == KC_G)set_OVkey((uint8_t)fig);
                 }
                 /*else {//逆サイドシフト
@@ -727,14 +738,22 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                 addr = (uint8_t*)pgm_read_ptr(&sub_Lshift[index]);
                 if (addr) {
                     send_string((const char *)addr);
+                    set_key_field(Qwerty_in);
                     return;
                 }
             }
             else if (thumb == R2THUMB) { // Right side
-                if (fig == KC_K){
-                    tap_code(KC_SPACE);
-                    set_key_field(Cvt_in);
-                    return;
+                key_status = is_key_field();
+                if (fig == KC_K){ //&& key_status == Qwerty_in){
+                    if(key_status == Qwerty_in || key_status == Cvt_in){
+                        tap_code(KC_SPACE);
+                        set_key_field(Cvt_in);
+                        return;
+                    }
+                    else {
+                        tap_code(KC_SPACE);
+                        return;
+                    }
                 }
                 else if(fig == KC_L){
                     tap_code(KC_DOT);
@@ -745,6 +764,7 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                 addr = (uint8_t*)pgm_read_ptr(&sub_Rshift[index]);
                 if (addr) {
                     send_string((const char *)addr);
+                    set_key_field(Qwerty_in);
                     return;
                 }
             }
@@ -756,7 +776,7 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                 addr = get_OVkey(fig, 0);
                 if (addr) {
                     send_string((const char*)addr);
-                    //SEND_STRING("OVER");
+                    set_key_field(Qwerty_in);
                     prev_key = 0;
                     return;
                 }
@@ -773,6 +793,7 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
             addr = (uint8_t*)pgm_read_ptr(&oaco_single[index]);
             if (addr) {
                 send_string((const char*)addr);
+                set_key_field(Qwerty_in);
             }
         }
     }
@@ -781,13 +802,13 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
             push_prn();
         }
         else if (thumb == LTHUMB) {
-            key_field = is_key_field();
-            if (key_field == Cvt_in) {
+            key_status = is_key_field();
+            if (key_status == Cvt_in) {
                 tap_code(KC_ENTER);
                 tap_code(KC_SPACE);
                 set_key_field(Space_in);
             }
-            else if (key_field == Qwerty_in) {
+            else if (key_status == Qwerty_in) {
                 SEND_STRING("ltu");
                 set_key_field(init);
             }
@@ -795,13 +816,13 @@ void send_oaco_key(uint16_t fig, uint16_t thum) {
                 tap_code(KC_SPACE);
             }
         } else if (thumb == L2THUMB) {
-            tap_code(KC_COMMA);//(KC_SLASH);
-            set_key_field(init);
+            tap_code(KC_COMMA);
+            set_key_field(Qwerty_in);
         } else if (thumb == R2THUMB) {
-            if (key_field == Cvt_in) tap_code(KC_SPACE);
+            if (is_key_field() == Cvt_in) tap_code(KC_SPACE);
             else{
                 tap_code(KC_DOT);
-                set_key_field(init);
+                set_key_field(Qwerty_in);
             }
         }
     }
@@ -906,7 +927,7 @@ bool process_OASYS(SYS_EVENT event, uint16_t key, uint32_t event_time) {
                     if ((thumb_time - fig_time) >= (event_time - thumb_time)) {
                         send_key(fig, 0);
                         fig = key;
-                        pause_key = 0;
+                        //pause_key = 0;
                         send_key(fig, thumb);
                         set_init();
                         //SEND_STRING("3 KEY1\n");
@@ -1196,6 +1217,30 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
     }
 
     switch (keycode) {
+        case NUM:
+            if (record->event.pressed) { //tap で IME/OFF
+                layer_on(_NUM);
+                update_tri_layer(_NUM, _FUNC, _ADJUST);
+                numkey_time = timer_read32();
+            }
+            else {
+                layer_off(_NUM);
+                update_tri_layer(_NUM, _FUNC, _ADJUST);
+                uint32_t release_time = timer_read32();
+                if ((!num_executed) && (release_time - numkey_time < TAPPING_TERM)){
+                    set_ime_status(false);
+                    if(mac_key) tap_code(KC_LNG2);
+                    else tap_code(KC_INT5);//for Windows
+                }
+                if(num_executed) num_executed = false;
+            }
+            return false;
+        case LGUI_T(KC_BACKSPACE):
+            if (record->tap.count && record->event.pressed) {
+                process_bs();
+                return false;
+            }
+            break;
         /**
         case KC_LSFT:
         case KC_RSFT:
@@ -1217,7 +1262,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 update_tri_layer(_NUM, _FUNC, _ADJUST);
             }
             return false;
-        */
+
         case NUM:
             if (record->event.pressed) {
                 uint16_t current_time = timer_read();
@@ -1286,9 +1331,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                      num_count = 0;
                 }
             }
-            return false;
+            return false;*/
 
-
+        /*case LGUI_T(KC_BACKSPACE):
+            return true;*/
         case QWERTY:
             if (record->event.pressed) {
                 set_single_persistent_default_layer(_QWERTY);
@@ -1378,7 +1424,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
             }
     }
 */
-
+    if(base_layer == _NUM){
+        if (keycode > KC_A && keycode < KC_SLASH){
+           if (record->event.pressed) num_executed = true;
+        }
+        return true;
+    }
 
     if (!is_ime_on() || base_layer == _QWERTY) {
     switch (keycode) {
@@ -1535,7 +1586,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 if (record->event.pressed) {
                     if (get_mods()) return set_mod(keycode);
                     process_OASYS(Fig_Key_Down, keycode, set_timer(keycode));
-                    set_key_field(Qwerty_in); // for oaco
+                    //set_key_field(Qwerty_in); // for oaco
                    // pressed_keys++;
                 } else {
                     if(get_mods() || (extension_mod) ) return reset_mod();
@@ -1549,13 +1600,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                     set_key_field(Enter_in); // for oaco
                 }
                 return true;
-            case KC_BACKSPACE:
                 /*
                 if (record->event.pressed) {
                     process_bs();
                 }
                 */
-                return true;
+                //return false;
             /**
             case KC_BACKSPACE:
             if (record->event.pressed) {
@@ -1572,9 +1622,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 }
             */
 
-            case KC_SPACE:
-                if (base_layer == _OASYS) return true;
-
+            case R3THUMB:
                 record_key_field = is_key_field();
                 if (record->event.pressed) {
                     switch (record_key_field){
@@ -1582,25 +1630,25 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                             register_code(KC_LSFT);
                             register_code(KC_SPACE);
                             return false;
-                        case Cvt_in:
+                        case Cvt_in://変換操作は行わない
                             tap_code(KC_ENTER);
                             register_code(KC_SPACE);
-                            set_key_field(Space_in);
                             return false;
                         default:
-                            set_key_field(Space_in);
-                            return true;
+                            register_code(KC_SPACE);
+                            return false;
                     }//switch
                 }
                 else{
-
-                    if(record_key_field == Qwerty_in){
+                    if (record_key_field == Qwerty_in){
                         unregister_code(KC_SPACE);
                         unregister_code(KC_LSFT);
-                        set_key_field(Space_in);
-                        return false;
                     }
-                    return true;
+                    else{
+                        unregister_code(KC_SPACE);
+                    }
+                    set_key_field(Space_in);
+                    return false;
                 }
 
             case KC_MINUS:
@@ -1609,7 +1657,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t* record) {
                 if (record->event.pressed) {
                     if (get_mods()) return set_mod(keycode);
                     process_OASYS(Fig_Key_Down, keycode, set_timer(keycode));
-                    set_key_field(Qwerty_in);
+                    //set_key_field(Qwerty_in);
                 }
                 else {
                     if(get_mods() || (extension_mod) ) return reset_mod();
