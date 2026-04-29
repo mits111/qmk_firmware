@@ -1,3 +1,6 @@
+#ifndef KEYMAP_H
+#define KEYMAP_H
+
 #include <keyboard.h>
 
 /***********************
@@ -356,7 +359,7 @@ static const uint8_t NI_QUOTE[] PROGMEM = ",";
 static const uint8_t NI_COMMA[] PROGMEM = "ne";
 static const uint8_t NI_DOT[] PROGMEM = "ho";
 
-static const uint8_t NI_SLASH[] PROGMEM = "・";
+static const uint8_t NI_SLASH[] PROGMEM = "/";
 
 
 
@@ -583,15 +586,13 @@ typedef enum { //状態
 typedef enum {
     init = 0,
     Qwerty_in,
-    Enter_in,
-    Cvt_in,
-    Space_in,
-    Sp_Shift,
     prn_in,
     prn_out,
-    Num_in
-    //EXPN_in
-}KEY_FIELD;//SPACE_FIELD;
+    Cvt_in,
+    Enter_in,
+    Space_in,
+    Sp_Shift,
+}KEY_FIELD;
 
 
 typedef union {
@@ -624,3 +625,4 @@ enum {
     TAP_DANCE_KEY_LF
 };
 
+#endif //KEYMAP_H
